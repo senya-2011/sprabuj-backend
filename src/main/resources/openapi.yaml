@@ -2,9 +2,13 @@ openapi: 3.0.3
 info:
   title: Support By API
   description: |
-    API для платформы поддержки людей. 
+    API для платформы поддержки белорусов. 
     Позволяет пользователям делиться своими достижениями (уборка, учеба, помощь и т.д.), а также предоставляет функционал ежедневного выбора случайного победителя для финансового поощрения.
   version: 1.0.0
+
+servers:
+  - url: https://api.yoursite.com
+    description: Production server
 
 tags:
   - name: System
@@ -12,14 +16,14 @@ tags:
   - name: Submissions
     description: Публичное API заявок пользователей
   - name: Posts
-    description: Публичное API постов (новости, сборы, статьи)
+    description: Публичное API постов
   - name: Winners
     description: Публичное API розыгрышей и победителей
-  - name: Admin Submissions
+  - name: AdminSubmissions
     description: Панель модерации заявок
-  - name: Admin Posts
-    description: Управление контентом (постами)
-  - name: Admin Draw
+  - name: AdminPosts
+    description: Управление контентом
+  - name: AdminDraw
     description: Управление розыгрышами
 
 paths:
@@ -28,6 +32,7 @@ paths:
       tags:
         - System
       summary: Проверка состояния сервера
+      operationId: checkHealth
       responses:
         '200':
           description: Сервис работает
@@ -40,12 +45,12 @@ paths:
                     type: string
                     example: "ok"
 
-  /v1/submissions:
+  /submissions:
     post:
       tags:
         - Submissions
       summary: Создать заявку
-      description: Отправка формы с достижением. Прикрепляемый файл ограничен размером 10 MB.
+      operationId: createSubmission
       requestBody:
         required: true
         content:
@@ -62,7 +67,7 @@ paths:
                   example: "@durov"
                 content:
                   type: string
-                  description: Текстовое описание того, что было сделано (можно вставлять ссылки)
+                  description: Текстовое описание
                 file:
                   type: string
                   format: binary
@@ -73,17 +78,18 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '413':
-          description: Файл слишком большой (превышает 10 MB)
+          description: Файл слишком большой
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
 
-  /v1/posts:
+  /posts:
     get:
       tags:
         - Posts
       summary: Получить ленту постов
+      operationId: getPosts
       parameters:
         - $ref: '#/components/parameters/LimitParam'
         - $ref: '#/components/parameters/OffsetParam'
@@ -95,11 +101,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/PostList'
 
-  /v1/posts/{id}:
+  /posts/{id}:
     get:
       tags:
         - Posts
       summary: Получить пост по ID
+      operationId: getPostById
       parameters:
         - $ref: '#/components/parameters/PathIdParam'
       responses:
@@ -112,11 +119,12 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
-  /v1/winners:
+  /winners:
     get:
       tags:
         - Winners
       summary: История победителей
+      operationId: getWinners
       parameters:
         - $ref: '#/components/parameters/LimitParam'
         - $ref: '#/components/parameters/OffsetParam'
@@ -128,11 +136,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/WinnerList'
 
-  /v1/winners/today:
+  /winners/today:
     get:
       tags:
         - Winners
       summary: Статус розыгрыша на сегодня
+      operationId: getTodayWinnerStatus
       responses:
         '200':
           description: Инфо о призовом фонде и статусе
@@ -145,11 +154,12 @@ paths:
   # ADMIN ROUTES
   # ==========================================
 
-  /v1/admin/submissions:
+  /admin/submissions:
     get:
       tags:
-        - Admin Submissions
+        - AdminSubmissions
       summary: Список всех заявок (Админка)
+      operationId: getAdminSubmissions
       security:
         - AdminToken: []
       parameters:
@@ -158,12 +168,10 @@ paths:
           schema:
             type: string
             enum: [PENDING, APPROVED, REJECTED]
-          description: Фильтр по статусу
         - in: query
           name: search
           schema:
             type: string
-          description: Полнотекстовый поиск по содержимому или телеграму
         - $ref: '#/components/parameters/LimitParam'
         - $ref: '#/components/parameters/OffsetParam'
       responses:
@@ -176,11 +184,12 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
-  /v1/admin/submissions/{id}:
+  /admin/submissions/{id}:
     get:
       tags:
-        - Admin Submissions
+        - AdminSubmissions
       summary: Детали заявки
+      operationId: getAdminSubmissionById
       security:
         - AdminToken: []
       parameters:
@@ -199,8 +208,9 @@ paths:
 
     patch:
       tags:
-        - Admin Submissions
+        - AdminSubmissions
       summary: Редактирование или модерация заявки
+      operationId: updateAdminSubmission
       security:
         - AdminToken: []
       parameters:
@@ -232,11 +242,12 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
-  /v1/admin/posts:
+  /admin/posts:
     post:
       tags:
-        - Admin Posts
+        - AdminPosts
       summary: Создать пост
+      operationId: createAdminPost
       security:
         - AdminToken: []
       requestBody:
@@ -256,7 +267,6 @@ paths:
                 file:
                   type: string
                   format: binary
-                  description: Файл без строгих ограничений по размеру (настраивается на сервере)
       responses:
         '201':
           description: Пост создан
@@ -269,11 +279,12 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
-  /v1/admin/posts/{id}:
+  /admin/posts/{id}:
     patch:
       tags:
-        - Admin Posts
+        - AdminPosts
       summary: Редактировать пост
+      operationId: updateAdminPost
       security:
         - AdminToken: []
       parameters:
@@ -302,8 +313,9 @@ paths:
 
     delete:
       tags:
-        - Admin Posts
+        - AdminPosts
       summary: Удалить пост
+      operationId: deleteAdminPost
       security:
         - AdminToken: []
       parameters:
@@ -316,12 +328,12 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
-  /v1/admin/draw:
+  /admin/draw:
     post:
       tags:
-        - Admin Draw
+        - AdminDraw
       summary: Провести розыгрыш
-      description: Выбирает случайную заявку (статус APPROVED) за сегодня и назначает её победителем.
+      operationId: drawWinner
       security:
         - AdminToken: []
       responses:
