@@ -1,0 +1,519 @@
+openapi: 3.0.3
+info:
+  title: Support By API
+  description: |
+    API для платформы поддержки людей. 
+    Позволяет пользователям делиться своими достижениями (уборка, учеба, помощь и т.д.), а также предоставляет функционал ежедневного выбора случайного победителя для финансового поощрения.
+  version: 1.0.0
+
+tags:
+  - name: System
+    description: Системные эндпоинты
+  - name: Submissions
+    description: Публичное API заявок пользователей
+  - name: Posts
+    description: Публичное API постов (новости, сборы, статьи)
+  - name: Winners
+    description: Публичное API розыгрышей и победителей
+  - name: Admin Submissions
+    description: Панель модерации заявок
+  - name: Admin Posts
+    description: Управление контентом (постами)
+  - name: Admin Draw
+    description: Управление розыгрышами
+
+paths:
+  /health:
+    get:
+      tags:
+        - System
+      summary: Проверка состояния сервера
+      responses:
+        '200':
+          description: Сервис работает
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "ok"
+
+  /v1/submissions:
+    post:
+      tags:
+        - Submissions
+      summary: Создать заявку
+      description: Отправка формы с достижением. Прикрепляемый файл ограничен размером 10 MB.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - telegram
+                - content
+              properties:
+                telegram:
+                  type: string
+                  description: Юзернейм или ссылка на Telegram
+                  example: "@durov"
+                content:
+                  type: string
+                  description: Текстовое описание того, что было сделано (можно вставлять ссылки)
+                file:
+                  type: string
+                  format: binary
+                  description: Подтверждающий медиафайл. Макс. размер 10 MB.
+      responses:
+        '201':
+          description: Заявка успешно создана
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          description: Файл слишком большой (превышает 10 MB)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /v1/posts:
+    get:
+      tags:
+        - Posts
+      summary: Получить ленту постов
+      parameters:
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/OffsetParam'
+      responses:
+        '200':
+          description: Список постов с пагинацией
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostList'
+
+  /v1/posts/{id}:
+    get:
+      tags:
+        - Posts
+      summary: Получить пост по ID
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+      responses:
+        '200':
+          description: Детальная информация о посте
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/winners:
+    get:
+      tags:
+        - Winners
+      summary: История победителей
+      parameters:
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/OffsetParam'
+      responses:
+        '200':
+          description: Список прошедших розыгрышей и победителей
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WinnerList'
+
+  /v1/winners/today:
+    get:
+      tags:
+        - Winners
+      summary: Статус розыгрыша на сегодня
+      responses:
+        '200':
+          description: Инфо о призовом фонде и статусе
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TodayStatus'
+
+  # ==========================================
+  # ADMIN ROUTES
+  # ==========================================
+
+  /v1/admin/submissions:
+    get:
+      tags:
+        - Admin Submissions
+      summary: Список всех заявок (Админка)
+      security:
+        - AdminToken: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [PENDING, APPROVED, REJECTED]
+          description: Фильтр по статусу
+        - in: query
+          name: search
+          schema:
+            type: string
+          description: Полнотекстовый поиск по содержимому или телеграму
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/OffsetParam'
+      responses:
+        '200':
+          description: Список заявок
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /v1/admin/submissions/{id}:
+    get:
+      tags:
+        - Admin Submissions
+      summary: Детали заявки
+      security:
+        - AdminToken: []
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+      responses:
+        '200':
+          description: Данные заявки
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Submission'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    patch:
+      tags:
+        - Admin Submissions
+      summary: Редактирование или модерация заявки
+      security:
+        - AdminToken: []
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                telegram:
+                  type: string
+                content:
+                  type: string
+                status:
+                  type: string
+                  enum: [PENDING, APPROVED, REJECTED]
+      responses:
+        '200':
+          description: Заявка успешно обновлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Submission'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/admin/posts:
+    post:
+      tags:
+        - Admin Posts
+      summary: Создать пост
+      security:
+        - AdminToken: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - title
+                - text
+              properties:
+                title:
+                  type: string
+                text:
+                  type: string
+                file:
+                  type: string
+                  format: binary
+                  description: Файл без строгих ограничений по размеру (настраивается на сервере)
+      responses:
+        '201':
+          description: Пост создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /v1/admin/posts/{id}:
+    patch:
+      tags:
+        - Admin Posts
+      summary: Редактировать пост
+      security:
+        - AdminToken: []
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                text:
+                  type: string
+      responses:
+        '200':
+          description: Пост обновлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    delete:
+      tags:
+        - Admin Posts
+      summary: Удалить пост
+      security:
+        - AdminToken: []
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+      responses:
+        '204':
+          description: Пост успешно удален
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/admin/draw:
+    post:
+      tags:
+        - Admin Draw
+      summary: Провести розыгрыш
+      description: Выбирает случайную заявку (статус APPROVED) за сегодня и назначает её победителем.
+      security:
+        - AdminToken: []
+      responses:
+        '200':
+          description: Розыгрыш успешно проведен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Winner'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Конфликт. Розыгрыш на сегодня уже был проведен или нет доступных заявок.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  securitySchemes:
+    AdminToken:
+      type: http
+      scheme: bearer
+      description: Токен доступа для администратора (задается в ENV)
+
+  parameters:
+    LimitParam:
+      name: limit
+      in: query
+      description: Количество элементов на страницу
+      required: false
+      schema:
+        type: integer
+        default: 20
+        maximum: 100
+    OffsetParam:
+      name: offset
+      in: query
+      description: Смещение (для пагинации)
+      required: false
+      schema:
+        type: integer
+        default: 0
+    PathIdParam:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    Submission:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        telegram:
+          type: string
+        content:
+          type: string
+        file_url:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [PENDING, APPROVED, REJECTED]
+        created_at:
+          type: string
+          format: date-time
+
+    SubmissionList:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Submission'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    Post:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        text:
+          type: string
+        file_url:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    PostList:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Post'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    Winner:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        submission_id:
+          type: string
+          format: uuid
+        prize_amount:
+          type: number
+          example: 10.00
+        drawn_at:
+          type: string
+          format: date-time
+        submission_preview:
+          $ref: '#/components/schemas/Submission'
+
+    WinnerList:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Winner'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    TodayStatus:
+      type: object
+      properties:
+        prize_pool:
+          type: number
+          example: 10.00
+        is_drawn:
+          type: boolean
+          example: false
+        participants_count:
+          type: integer
+          example: 42
+
+    PaginationMeta:
+      type: object
+      properties:
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: "INVALID_REQUEST"
+            message:
+              type: string
+              example: "Переданы некорректные данные"
+            details:
+              type: object
+              additionalProperties: true
+
+  responses:
+    BadRequest:
+      description: Неверный запрос (ошибка валидации)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Ошибка авторизации (неверный или отсутствующий токен админа)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
